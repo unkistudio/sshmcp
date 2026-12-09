@@ -162,10 +162,17 @@ function stat(sftp, remotePath) {
 // runs under `script`, which allocates a pty and forwards the password into it.
 const MAX_PAYLOAD = 24_000; // the exec request rides in one SSH packet (~32 KB)
 
+// `su` receives its password through a pty, and the pty echoes it before su gets
+// to turn echo off, so the password comes back in the command output. Strip it.
+function redact(text, secret) {
+  if (!secret || secret.length < 4) return text;
+  return text.split(secret).join('[redacted]');
+}
+
 function escalate(entry, command) {
   const become = entry.become;
   const terminated = command.endsWith('\n') ? command : command + '\n';
-  if (!become) return { cmd: 'bash -s', stdin: terminated };
+  if (!become) return { cmd: 'bash -s', stdin: terminated, secret: null };
 
   const password = lookupEnv(become.passwordEnv);
   if (!password) {
@@ -184,17 +191,19 @@ function escalate(entry, command) {
     return {
       cmd: `script -qec "su -l -c '${payload}' ${become.user}" /dev/null`,
       stdin: password + '\n',
+      secret: password,
     };
   }
   return {
     cmd: `sudo -S -p '' -u ${become.user} bash -c '${payload}'`,
     stdin: password + '\n',
+    secret: password,
   };
 }
 
 export async function run(name, command, timeoutMs = 60_000) {
   const entry = getHost(name);
-  const { cmd, stdin } = escalate(entry, command);
+  const { cmd, stdin, secret } = escalate(entry, command);
 
   return withConn(name, (conn) =>
     new Promise((resolve, reject) => {
@@ -215,8 +224,8 @@ export async function run(name, command, timeoutMs = 60_000) {
         stream.stderr.on('data', (chunk) => (stderr += chunk.toString('utf8')));
         stream.on('close', (code, signal) => {
           clearTimeout(timer);
-          const out = clip(stdout);
-          const errOut = clip(stderr);
+          const out = clip(redact(stdout, secret));
+          const errOut = clip(redact(stderr, secret));
           resolve({
             exitCode: typeof code === 'number' ? code : signal ? 128 : 0,
             signal: signal || null,

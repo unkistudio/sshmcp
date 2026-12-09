@@ -54,7 +54,7 @@ app01:
 ```
 
 - `method: sudo` runs `sudo -S`, so the password is handed to sudo on stdin. `method: su` needs `script` (util-linux) on the host, because `su` will only read a password from a terminal.
-- The password comes from `secrets.env` or a real environment variable and never enters the command, so it stays out of the agent's transcript and out of the remote `ps`.
+- The password comes from `secrets.env` or a real environment variable and never enters the command, so it stays out of the agent's transcript and out of the remote `ps`. With `su` the pty echoes it once, so it is stripped from the output before that is returned.
 - Escalation is **per command**. Each `run` opens a new session channel, so there is no persistent root shell.
 - `read` and `write` are SFTP and always run as the login user. To inspect a privileged file, copy it somewhere readable with an escalated `run`, then `read` it.
 - An escalated command travels as a base64 argument in the exec request, so very large scripts hit the SSH packet limit — write those to a file first and run that.
