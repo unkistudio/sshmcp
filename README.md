@@ -183,6 +183,54 @@ Claude Code (`.mcp.json`):
 - A non-zero exit code is returned as a result, not an error; only connection and configuration problems are errors.
 - Each `run` opens a new session channel. On hosts with slow PAM/NSS (sssd, LDAP), expect up to ~1 s per call — that cost is on the server, not in sshmcp. The SFTP channel is reused across `read`/`write` calls.
 
+## Uninstall
+
+The installer only writes to three places: the install directory, a launcher,
+and `~/.config/sshmcp`. Remove those, then delete the server from your agent
+config.
+
+Linux / macOS / WSL:
+
+```sh
+rm -rf ~/.local/share/sshmcp        # source + node_modules
+rm -f  ~/.local/bin/sshmcp          # launcher
+rm -rf ~/.config/sshmcp             # hosts.yaml, secrets.env, known_hosts.json
+npm uninstall -g sshmcp 2>/dev/null || true   # only if installed with npm -g
+```
+
+Windows (PowerShell):
+
+```powershell
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\sshmcp"
+Remove-Item -Force "$HOME\.local\bin\sshmcp.cmd"
+Remove-Item -Recurse -Force "$HOME\.config\sshmcp"
+npm uninstall -g sshmcp   # only if installed with npm -g
+```
+
+Then remove the entry from your agent config:
+
+- **OpenCode** — delete `sshmcp` under `mcp.servers` in `opencode.jsonc`.
+- **Claude Code** — delete `sshmcp` under `mcpServers` in `.mcp.json`.
+
+`~/.config/sshmcp` holds your host list, credentials, and pinned host keys, so
+that line is the one that removes secrets. To keep your hosts and credentials,
+skip it. If you set `SSHMCP_HOME` or `SSHMCP_BIN`, remove those paths instead.
+The installer never changes your `PATH`, so there is nothing to revert there.
+
+### Let an AI agent uninstall it
+
+```text
+Uninstall sshmcp from this machine.
+
+1. Remove the install directory: ~/.local/share/sshmcp (Linux/macOS/WSL) or %LOCALAPPDATA%\sshmcp (Windows).
+2. Remove the launcher: ~/.local/bin/sshmcp (sshmcp.cmd on Windows).
+3. Remove ~/.config/sshmcp only if I confirm I want to delete my hosts and saved credentials; otherwise leave it.
+4. If sshmcp was installed globally with npm, run: npm uninstall -g sshmcp.
+5. Delete the sshmcp entry from my agent config (OpenCode: mcp.servers in opencode.jsonc; Claude Code: mcpServers in .mcp.json).
+6. Do not touch Node.js, my other global npm packages, or my PATH.
+7. Report what was removed and what was kept.
+```
+
 ## License
 
 MIT
