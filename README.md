@@ -61,7 +61,7 @@ chmod 600 ~/.config/sshmcp/secrets.env
 
 sshmcp reads this file at startup, so nothing has to be exported in a shell. It reads only this file — no other `.env` file and no shell profile. Override the location with `SSHMCP_SECRETS`.
 
-A real environment variable with the same name wins over the file, so the agent's `environment` / `env` block still works if you prefer keeping the value there.
+A real environment variable with the same name wins over the file, so you can override a value without editing it. Keep credentials in `secrets.env`, not in your agent's config — nothing secret needs to live in `opencode.jsonc` or `.mcp.json`.
 
 To see what the server can actually resolve, call the `hosts` tool: it shows `password WEB01_PASSWORD` when the value is found, or `password WEB01_PASSWORD (NOT SET)` when it is not.
 
@@ -93,6 +93,28 @@ curl -fsSL https://raw.githubusercontent.com/unkistudio/sshmcp/main/install.sh \
   | SSHMCP_REF=v0.1.0 sh
 ```
 
+### Let an AI agent install it
+
+Paste this into your coding agent (OpenCode, Claude Code, Cursor, …). It runs
+the installer, registers the server, and fills in your hosts — without ever
+putting credentials in the agent config.
+
+```text
+Install sshmcp on this machine for me.
+
+1. Detect the OS: Linux/macOS/WSL vs Windows.
+2. Run the official installer for it:
+     Linux/macOS/WSL: curl -fsSL https://raw.githubusercontent.com/unkistudio/sshmcp/main/install.sh | sh
+     Windows:         irm https://raw.githubusercontent.com/unkistudio/sshmcp/main/install.ps1 | iex
+   If you cannot pipe to sh/iex, clone https://github.com/unkistudio/sshmcp and run ./install.sh.
+3. If it stops because Node.js 20+ or npm is missing, tell me how to install them and stop. Do not install Node.js yourself.
+4. Report the exact "command" path the installer printed.
+5. Register sshmcp in my agent config — OpenCode: opencode.jsonc under mcp.servers; Claude Code: .mcp.json — using only command and args. Do not add an environment block and do not put credentials in that file.
+6. If ~/.config/sshmcp/hosts.yaml and secrets.env are missing, create them from the installer's examples. Ask me for each host (alias, host, user, port, password or key), write the hosts to hosts.yaml and the secrets to secrets.env, never print or echo the secrets, and keep secrets.env at mode 600.
+7. Verify by calling the sshmcp "hosts" tool and report which hosts resolve.
+8. Do not commit or push anything.
+```
+
 ### From source
 
 ```sh
@@ -119,21 +141,21 @@ sshmcp
 
 ## Wire it into an agent
 
-These examples pass the credentials through the server's own `environment` / `env` block. You do not need that if `secrets.env` already has the values — real environment variables simply take precedence over the file.
+Point the agent at the server's entry script and nothing else. sshmcp reads
+`~/.config/sshmcp/secrets.env` itself, so **do not** put credentials in the
+agent's JSON. The installer prints the exact path — use it wherever
+`/path/to/sshmcp` appears below.
 
-OpenCode (`opencode.jsonc`):
+OpenCode (`opencode.jsonc`; servers live under `mcp.servers`):
 
-```json
+```jsonc
 {
+  "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "servers": {
       "sshmcp": {
         "type": "local",
-        "command": ["node", "<repo>/src/mcp.js"],
-        "environment": {
-          "WEB01_PASSWORD": "...",
-          "DB01_KEY": "/home/me/.ssh/id_db01"
-        }
+        "command": ["node", "/path/to/sshmcp/src/mcp.js"]
       }
     }
   }
@@ -147,11 +169,7 @@ Claude Code (`.mcp.json`):
   "mcpServers": {
     "sshmcp": {
       "command": "node",
-      "args": ["<repo>/src/mcp.js"],
-      "env": {
-        "WEB01_PASSWORD": "...",
-        "DB01_KEY": "/home/me/.ssh/id_db01"
-      }
+      "args": ["/path/to/sshmcp/src/mcp.js"]
     }
   }
 }
