@@ -67,8 +67,36 @@ To see what the server can actually resolve, call the `hosts` tool: it shows `pa
 
 ## Install
 
+One line, no clone. The script checks for Node.js 20+, copies the source and
+installs dependencies under `~/.local/share/sshmcp` (Windows:
+`%LOCALAPPDATA%\sshmcp`), drops a `sshmcp` launcher in `~/.local/bin`, and
+creates the config templates. It never overwrites an existing config and never
+edits your agent config.
+
+Linux / macOS / WSL:
+
 ```sh
-git clone https://github.com/<owner>/sshmcp && cd sshmcp
+curl -fsSL https://raw.githubusercontent.com/unkistudio/sshmcp/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/unkistudio/sshmcp/main/install.ps1 | iex
+```
+
+Pin a branch, tag or commit with `SSHMCP_REF`; override the source or locations
+with `SSHMCP_REPO`, `SSHMCP_HOME` and `SSHMCP_BIN`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/unkistudio/sshmcp/main/install.sh \
+  | SSHMCP_REF=v0.1.0 sh
+```
+
+### From source
+
+```sh
+git clone https://github.com/unkistudio/sshmcp && cd sshmcp
 npm install
 mkdir -p ~/.config/sshmcp
 cp hosts.example.yaml ~/.config/sshmcp/hosts.yaml
