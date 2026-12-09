@@ -172,7 +172,7 @@ function redact(text, secret) {
 function escalate(entry, command) {
   const become = entry.become;
   const terminated = command.endsWith('\n') ? command : command + '\n';
-  if (!become) return { cmd: 'bash -s', stdin: terminated, secret: null };
+  if (!become) return { cmd: 'bash -s', send: 'command', stdin: terminated, secret: null };
 
   const password = lookupEnv(become.passwordEnv);
   if (!password) {
@@ -190,12 +190,14 @@ function escalate(entry, command) {
   if (become.method === 'su') {
     return {
       cmd: `script -qec "su -l -c '${payload}' ${become.user}" /dev/null`,
+      send: 'prompt', // su flushes input written before its prompt, so wait for it
       stdin: password + '\n',
       secret: password,
     };
   }
   return {
     cmd: `sudo -S -p '' -u ${become.user} bash -c '${payload}'`,
+    send: 'password', // sudo -S reads the password straight off stdin
     stdin: password + '\n',
     secret: password,
   };
@@ -203,7 +205,7 @@ function escalate(entry, command) {
 
 export async function run(name, command, timeoutMs = 60_000) {
   const entry = getHost(name);
-  const { cmd, stdin, secret } = escalate(entry, command);
+  const { cmd, send, stdin, secret } = escalate(entry, command);
 
   return withConn(name, (conn) =>
     new Promise((resolve, reject) => {
@@ -239,7 +241,24 @@ export async function run(name, command, timeoutMs = 60_000) {
 
         // Without `become` the command goes to bash stdin, so no quoting layer
         // anywhere. With it, the command is an argument and stdin is the password.
-        stream.end(stdin);
+        if (send === 'prompt') {
+          let answered = false;
+          let seen = '';
+          const answer = () => {
+            if (answered) return;
+            answered = true;
+            clearTimeout(fallback);
+            stream.write(stdin);
+          };
+          const fallback = setTimeout(answer, 3000);
+          stream.on('data', (chunk) => {
+            seen = (seen + chunk.toString('utf8')).slice(-128);
+            if (!answered && /password:/i.test(seen)) answer();
+          });
+          stream.on('close', () => clearTimeout(fallback));
+        } else {
+          stream.end(stdin);
+        }
       });
     }),
   );
