@@ -2,7 +2,7 @@ import { Client } from 'ssh2';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { configPath, loadHosts, resolveAuth } from './config.js';
+import { configPath, loadHosts, lookupEnv, resolveAuth } from './config.js';
 
 const stateDir = path.dirname(configPath);
 const knownHostsPath = path.join(stateDir, 'known_hosts.json');
@@ -155,10 +155,50 @@ function stat(sftp, remotePath) {
   });
 }
 
+// An exec channel has no tty and its stdin is closed as soon as the command is
+// written, so an interactive `su -` can never work. Escalation is therefore per
+// command: the script travels base64-encoded as an argument, and stdin carries
+// only the password. `sudo -S` reads it from stdin; `su` needs a terminal, so it
+// runs under `script`, which allocates a pty and forwards the password into it.
+const MAX_PAYLOAD = 24_000; // the exec request rides in one SSH packet (~32 KB)
+
+function escalate(entry, command) {
+  const become = entry.become;
+  const terminated = command.endsWith('\n') ? command : command + '\n';
+  if (!become) return { cmd: 'bash -s', stdin: terminated };
+
+  const password = lookupEnv(become.passwordEnv);
+  if (!password) {
+    throw new Error(`${entry.name}: env ${become.passwordEnv} is not set (become password).`);
+  }
+
+  const payload = `echo ${Buffer.from(command, 'utf8').toString('base64')} | base64 -d | bash`;
+  if (payload.length > MAX_PAYLOAD) {
+    throw new Error(
+      `${entry.name}: command too long to escalate (${payload.length} bytes). ` +
+        'Write it to a file first and run that.',
+    );
+  }
+
+  if (become.method === 'su') {
+    return {
+      cmd: `script -qec "su -l -c '${payload}' ${become.user}" /dev/null`,
+      stdin: password + '\n',
+    };
+  }
+  return {
+    cmd: `sudo -S -p '' -u ${become.user} bash -c '${payload}'`,
+    stdin: password + '\n',
+  };
+}
+
 export async function run(name, command, timeoutMs = 60_000) {
+  const entry = getHost(name);
+  const { cmd, stdin } = escalate(entry, command);
+
   return withConn(name, (conn) =>
     new Promise((resolve, reject) => {
-      conn.exec('bash -s', (err, stream) => {
+      conn.exec(cmd, (err, stream) => {
         if (err) return reject(err);
 
         let stdout = '';
@@ -188,8 +228,9 @@ export async function run(name, command, timeoutMs = 60_000) {
           });
         });
 
-        // The command goes to bash stdin, so no quoting layer anywhere.
-        stream.end(command.endsWith('\n') ? command : command + '\n');
+        // Without `become` the command goes to bash stdin, so no quoting layer
+        // anywhere. With it, the command is an argument and stdin is the password.
+        stream.end(stdin);
       });
     }),
   );

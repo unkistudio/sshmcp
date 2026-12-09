@@ -6,11 +6,24 @@
 # The env var holds the secret itself: the password, or the path to the private key.
 # Values are read from secrets.env next to this file (or from real environment
 # variables, which take precedence). This file holds no secrets.
+#
+# Optional "become" runs every `run` on that host as another user, for hosts you
+# can only log in to unprivileged. Escalation happens per command (there is no
+# persistent root shell), and read/write always stay as the login user.
 
 web01:
   host: 192.0.2.10
   user: root
   password_env: WEB01_PASSWORD
+
+app01:
+  host: 192.0.2.12
+  user: admin
+  password_env: APP01_PASSWORD
+  become:
+    method: su # su or sudo; su needs `script` (util-linux) on the host
+    user: root
+    password_env: APP01_ROOT_PASSWORD
 
 db01:
   host: 192.0.2.11

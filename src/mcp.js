@@ -11,6 +11,7 @@ const server = new McpServer(
     instructions:
       'Remote server debugging over SSH. Call "hosts" first to learn the aliases. ' +
       'Use "run" for shell commands (they are piped to bash on stdin, so quotes and pipes need no escaping). ' +
+      'A host with a "become" block runs "run" as another user (shown by "hosts"), one command at a time. ' +
       'Start read-only — inspect before changing anything — and never put credentials in a command.',
   },
 );
@@ -40,7 +41,11 @@ server.registerTool(
           : h.keyEnv
             ? `key ${h.keyEnv}${lookupEnv(h.keyEnv) ? '' : ' (NOT SET)'}`
             : 'NO AUTH CONFIGURED';
-        return `${h.name}  ${h.user}@${h.host}:${h.port}  ${auth}`;
+        const become = h.become
+          ? `  become ${h.become.method} ${h.become.user} via ${h.become.passwordEnv}` +
+            (lookupEnv(h.become.passwordEnv) ? '' : ' (NOT SET)')
+          : '';
+        return `${h.name}  ${h.user}@${h.host}:${h.port}  ${auth}${become}`;
       });
       return text(lines.join('\n'));
     } catch (err) {
@@ -56,6 +61,8 @@ server.registerTool(
     description:
       'Run a shell command on a configured host. The command is sent verbatim to `bash -s` on stdin, ' +
       'so quotes, pipes, globs and $VARIABLES work as written — do not escape them for the local shell. ' +
+      'If the host has a `become` block it runs as that user (usually root); escalation is per command, ' +
+      'and `read`/`write` stay as the login user. ' +
       'Use it for logs (tail, grep), service status, disk/process/memory checks, package and config inspection. ' +
       'Returns exit code, stdout, stderr and duration. Non-zero exit is a result, not a failure.',
     inputSchema: {

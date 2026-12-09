@@ -1,17 +1,17 @@
 # sshmcp
 
-Minimal MCP server that lets a coding agent debug a remote Linux server over SSH, with either a key or a password.
+Minimal MCP server that lets a coding agent debug a remote Linux server over SSH, with either a key or a password, and optionally escalate to another user (`sudo` or `su`) when you can only log in unprivileged.
 
 No `plink`, no `sshpass`, no host-key prompts, no quoting layer.
 
-> This grants an agent arbitrary shell execution on every host you configure. Point it only at machines you would hand over, and prefer a dedicated key over a shared root password.
+> This grants an agent arbitrary shell execution on every host you configure. A `become` block extends that to another user, usually root, on that host. Point it only at machines you would hand over, and prefer a dedicated key over a shared root password.
 
 ## Tools
 
 | tool | purpose |
 |---|---|
 | `hosts` | list configured aliases, user, address and auth type |
-| `run` | `run(host, command, timeout_ms?)` — command goes to `bash -s` on stdin |
+| `run` | `run(host, command, timeout_ms?)` — command goes to `bash -s` on stdin; runs as `become.user` if configured |
 | `read` | `read(host, path, max_bytes?)` — SFTP read, first 256 KB by default |
 | `write` | `write(host, path, content)` — SFTP write |
 
@@ -37,6 +37,27 @@ db01:
 - `password_env` names the variable that holds the password.
 - `key_env` names the variable that holds **the path to the private key**, or the key contents themselves.
 - `host` and `user` default to the alias and `root`; `port` defaults to `22`.
+
+### Privilege escalation
+
+If you cannot log in as root, add a `become` block. Every `run` on that host then executes as `become.user`:
+
+```yaml
+app01:
+  host: 192.0.2.12
+  user: admin
+  password_env: APP01_PASSWORD
+  become:
+    method: su # sudo or su
+    user: root
+    password_env: APP01_ROOT_PASSWORD
+```
+
+- `method: sudo` runs `sudo -S`, so the password is handed to sudo on stdin. `method: su` needs `script` (util-linux) on the host, because `su` will only read a password from a terminal.
+- The password comes from `secrets.env` or a real environment variable and never enters the command, so it stays out of the agent's transcript and out of the remote `ps`.
+- Escalation is **per command**. Each `run` opens a new session channel, so there is no persistent root shell.
+- `read` and `write` are SFTP and always run as the login user. To inspect a privileged file, copy it somewhere readable with an escalated `run`, then `read` it.
+- An escalated command travels as a base64 argument in the exec request, so very large scripts hit the SSH packet limit — write those to a file first and run that.
 
 ### Where the credentials live
 

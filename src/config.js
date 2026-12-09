@@ -59,6 +59,29 @@ export function lookupEnv(name) {
   return process.env[name] ?? readSecrets()[name];
 }
 
+// Optional per-host escalation. The password lives in secrets.env like every
+// other secret; the SSH login itself still uses password_env / key_env.
+function readBecome(name, value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`sshmcp: host "${name}": become must be a mapping.`);
+  }
+
+  const method = String(value.method ?? 'sudo');
+  if (method !== 'sudo' && method !== 'su') {
+    throw new Error(`sshmcp: host "${name}": become.method must be "sudo" or "su".`);
+  }
+  if (!value.password_env) {
+    throw new Error(`sshmcp: host "${name}": become.password_env is required.`);
+  }
+
+  return {
+    method,
+    user: String(value.user ?? 'root'),
+    passwordEnv: String(value.password_env),
+  };
+}
+
 export function loadHosts() {
   if (!existsSync(configPath)) {
     throw new Error(
@@ -86,6 +109,7 @@ export function loadHosts() {
       user: String(value.user ?? 'root'),
       passwordEnv: value.password_env,
       keyEnv: value.key_env,
+      become: readBecome(name, value.become),
     });
   }
   return hosts;
