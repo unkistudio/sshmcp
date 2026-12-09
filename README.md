@@ -95,24 +95,22 @@ curl -fsSL https://raw.githubusercontent.com/unkistudio/sshmcp/main/install.sh \
 
 ### Let an AI agent install it
 
-Paste this into your coding agent (OpenCode, Claude Code, Cursor, …). It runs
-the installer, registers the server, and fills in your hosts — without ever
-putting credentials in the agent config.
+Paste this into your coding agent (OpenCode, Claude Code, Cursor, …). It reads
+the README and follows its install steps, so the commands stay in sync with the
+docs, and never puts credentials in the agent config.
 
 ```text
-Install sshmcp on this machine for me.
+Read the sshmcp README first and treat it as the source of truth:
+https://raw.githubusercontent.com/unkistudio/sshmcp/main/README.md
 
-1. Detect the OS: Linux/macOS/WSL vs Windows.
-2. Run the official installer for it:
-     Linux/macOS/WSL: curl -fsSL https://raw.githubusercontent.com/unkistudio/sshmcp/main/install.sh | sh
-     Windows:         irm https://raw.githubusercontent.com/unkistudio/sshmcp/main/install.ps1 | iex
-   If you cannot pipe to sh/iex, clone https://github.com/unkistudio/sshmcp and run ./install.sh.
-3. If it stops because Node.js 20+ or npm is missing, tell me how to install them and stop. Do not install Node.js yourself.
-4. Report the exact "command" path the installer printed.
-5. Register sshmcp in my agent config — OpenCode: opencode.jsonc under mcp.servers; Claude Code: .mcp.json — using only command and args. Do not add an environment block and do not put credentials in that file.
-6. If ~/.config/sshmcp/hosts.yaml and secrets.env are missing, create them from the installer's examples. Ask me for each host (alias, host, user, port, password or key), write the hosts to hosts.yaml and the secrets to secrets.env, never print or echo the secrets, and keep secrets.env at mode 600.
-7. Verify by calling the sshmcp "hosts" tool and report which hosts resolve.
-8. Do not commit or push anything.
+Then install sshmcp on this machine by following the "Install" section exactly
+for my OS (the official installer, or the clone fallback). Do not improvise
+paths or commands — use what the README and the installer print.
+
+- If Node.js 20+ or npm is missing, stop and tell me how to install them; do not install Node.js yourself.
+- Register sshmcp in my agent config (OpenCode: mcp.servers; Claude Code: mcpServers) using only the command and args. No environment block, no credentials in that file.
+- Ask me for each host, then write hosts to ~/.config/sshmcp/hosts.yaml and credentials to ~/.config/sshmcp/secrets.env. Never print or echo secrets; keep secrets.env at mode 600.
+- Verify with the "hosts" tool and report which hosts resolve. Do not commit or push anything.
 ```
 
 ### From source
@@ -219,16 +217,20 @@ The installer never changes your `PATH`, so there is nothing to revert there.
 
 ### Let an AI agent uninstall it
 
-```text
-Uninstall sshmcp from this machine.
+Paste this into your coding agent. It reads the README and follows its uninstall
+steps, so the paths stay in sync with the docs.
 
-1. Remove the install directory: ~/.local/share/sshmcp (Linux/macOS/WSL) or %LOCALAPPDATA%\sshmcp (Windows).
-2. Remove the launcher: ~/.local/bin/sshmcp (sshmcp.cmd on Windows).
-3. Remove ~/.config/sshmcp only if I confirm I want to delete my hosts and saved credentials; otherwise leave it.
-4. If sshmcp was installed globally with npm, run: npm uninstall -g sshmcp.
-5. Delete the sshmcp entry from my agent config (OpenCode: mcp.servers in opencode.jsonc; Claude Code: mcpServers in .mcp.json).
-6. Do not touch Node.js, my other global npm packages, or my PATH.
-7. Report what was removed and what was kept.
+```text
+Read the sshmcp README first and treat it as the source of truth:
+https://raw.githubusercontent.com/unkistudio/sshmcp/main/README.md
+
+Then uninstall sshmcp from this machine by following the "Uninstall" section
+exactly for my OS.
+
+- Ask me before deleting ~/.config/sshmcp: it holds my hosts, credentials and pinned host keys.
+- Remove the sshmcp entry from my agent config (OpenCode: mcp.servers; Claude Code: mcpServers).
+- Do not touch Node.js, my other global npm packages, or my PATH.
+- Report what was removed and what was kept.
 ```
 
 ## License
