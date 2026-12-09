@@ -97,7 +97,8 @@ curl -fsSL https://raw.githubusercontent.com/unkistudio/sshmcp/main/install.sh \
 
 Paste this into your coding agent (OpenCode, Claude Code, Cursor, …). It reads
 the README and follows its install steps, so the commands stay in sync with the
-docs, and never puts credentials in the agent config.
+docs. It never asks for credentials in chat and never puts them in the agent
+config: it explains where hosts and secrets go and lets you fill those files in.
 
 ```text
 Read the sshmcp README first and treat it as the source of truth:
@@ -109,8 +110,10 @@ paths or commands — use what the README and the installer print.
 
 - If Node.js 20+ or npm is missing, stop and tell me how to install them; do not install Node.js yourself.
 - Register sshmcp in my agent config (OpenCode: mcp.servers; Claude Code: mcpServers) using only the command and args. No environment block, no credentials in that file.
-- Ask me for each host, then write hosts to ~/.config/sshmcp/hosts.yaml and credentials to ~/.config/sshmcp/secrets.env. Never print or echo secrets; keep secrets.env at mode 600.
-- Verify with the "hosts" tool and report which hosts resolve. Do not commit or push anything.
+- Do not ask me for hosts, passwords or keys in chat, and never echo or store secrets yourself. The installer already created the two config files.
+- Explain the config instead: hosts (alias, address, user, and the names of the auth variables) go in ~/.config/sshmcp/hosts.yaml, which holds no secrets; the values those names refer to go in ~/.config/sshmcp/secrets.env as KEY=VALUE, kept at mode 600. A real environment variable with the same name overrides the file, so I can also export a value without editing it.
+- Tell me to copy or edit those files myself, using hosts.example.yaml and secrets.example.env for the format.
+- Once I say the files are ready, verify with the "hosts" tool and report which hosts resolve; an auth name shows "(NOT SET)" until I fill in its value. Do not commit or push anything.
 ```
 
 ### From source
