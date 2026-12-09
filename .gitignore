@@ -1,0 +1,6 @@
+node_modules/
+hosts.yaml
+secrets.env
+.env
+*.log
+known_hosts.json

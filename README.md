@@ -1,0 +1,142 @@
+# sshmcp
+
+Minimal MCP server that lets a coding agent debug a remote Linux server over SSH, with either a key or a password.
+
+No `plink`, no `sshpass`, no host-key prompts, no quoting layer.
+
+> This grants an agent arbitrary shell execution on every host you configure. Point it only at machines you would hand over, and prefer a dedicated key over a shared root password.
+
+## Tools
+
+| tool | purpose |
+|---|---|
+| `hosts` | list configured aliases, user, address and auth type |
+| `run` | `run(host, command, timeout_ms?)` — command goes to `bash -s` on stdin |
+| `read` | `read(host, path, max_bytes?)` — SFTP read, first 256 KB by default |
+| `write` | `write(host, path, content)` — SFTP write |
+
+Because `run` pipes the command to `bash` on stdin, the command is parsed **once**, on the remote side. Nothing on the local machine sees it, so quotes, pipes and `$VARS` work as written.
+
+## Config
+
+`~/.config/sshmcp/hosts.yaml` (override with `SSHMCP_CONFIG`):
+
+```yaml
+web01:
+  host: 192.0.2.10
+  user: root
+  password_env: WEB01_PASSWORD
+
+db01:
+  host: 192.0.2.11
+  user: deploy
+  key_env: DB01_KEY
+```
+
+- Exactly one of `password_env` / `key_env` per host.
+- `password_env` names the variable that holds the password.
+- `key_env` names the variable that holds **the path to the private key**, or the key contents themselves.
+- `host` and `user` default to the alias and `root`; `port` defaults to `22`.
+
+### Where the credentials live
+
+Two files, both outside the repo:
+
+| file | contents |
+|---|---|
+| `~/.config/sshmcp/hosts.yaml` | host aliases and the auth **names** — no secrets |
+| `~/.config/sshmcp/secrets.env` | the values those names refer to |
+
+`secrets.env` is plain `KEY=VALUE`, one per line, `#` comments allowed:
+
+```sh
+# ~/.config/sshmcp/secrets.env
+WEB01_PASSWORD=...
+DB01_KEY=/home/me/.ssh/id_db01
+```
+
+```sh
+chmod 600 ~/.config/sshmcp/secrets.env
+```
+
+sshmcp reads this file at startup, so nothing has to be exported in a shell. It reads only this file — no other `.env` file and no shell profile. Override the location with `SSHMCP_SECRETS`.
+
+A real environment variable with the same name wins over the file, so the agent's `environment` / `env` block still works if you prefer keeping the value there.
+
+To see what the server can actually resolve, call the `hosts` tool: it shows `password WEB01_PASSWORD` when the value is found, or `password WEB01_PASSWORD (NOT SET)` when it is not.
+
+## Install
+
+```sh
+git clone https://github.com/<owner>/sshmcp && cd sshmcp
+npm install
+mkdir -p ~/.config/sshmcp
+cp hosts.example.yaml ~/.config/sshmcp/hosts.yaml
+cp secrets.example.env ~/.config/sshmcp/secrets.env
+chmod 600 ~/.config/sshmcp/secrets.env
+```
+
+Edit `hosts.yaml` with your hosts and `secrets.env` with their passwords or key paths, then either point the agent at the script:
+
+```sh
+node src/mcp.js        # speaks MCP on stdio
+```
+
+or install it globally so the agent can start it by name:
+
+```sh
+npm install -g .
+sshmcp
+```
+
+## Wire it into an agent
+
+These examples pass the credentials through the server's own `environment` / `env` block. You do not need that if `secrets.env` already has the values — real environment variables simply take precedence over the file.
+
+OpenCode (`opencode.jsonc`):
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "sshmcp": {
+        "type": "local",
+        "command": ["node", "<repo>/src/mcp.js"],
+        "environment": {
+          "WEB01_PASSWORD": "...",
+          "DB01_KEY": "/home/me/.ssh/id_db01"
+        }
+      }
+    }
+  }
+}
+```
+
+Claude Code (`.mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "sshmcp": {
+      "command": "node",
+      "args": ["<repo>/src/mcp.js"],
+      "env": {
+        "WEB01_PASSWORD": "...",
+        "DB01_KEY": "/home/me/.ssh/id_db01"
+      }
+    }
+  }
+}
+```
+
+## Behaviour worth knowing
+
+- Host keys are trusted on first use and pinned in `~/.config/sshmcp/known_hosts.json`. A changed key fails with an explicit message instead of prompting.
+- Connections are pooled per host, so a sequence of calls reuses one session.
+- Output is capped at 64 KB per stream (`run`) and 256 KB (`read`), with a truncation note.
+- A non-zero exit code is returned as a result, not an error; only connection and configuration problems are errors.
+- Each `run` opens a new session channel. On hosts with slow PAM/NSS (sssd, LDAP), expect up to ~1 s per call — that cost is on the server, not in sshmcp. The SFTP channel is reused across `read`/`write` calls.
+
+## License
+
+MIT

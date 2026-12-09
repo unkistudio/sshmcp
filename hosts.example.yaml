@@ -1,0 +1,23 @@
+# Copy to ~/.config/sshmcp/hosts.yaml
+# Windows: %USERPROFILE%\.config\sshmcp\hosts.yaml
+# That file is gitignored. Only this example is published.
+#
+# Each host needs exactly one of password_env / key_env.
+# The env var holds the secret itself: the password, or the path to the private key.
+# Values are read from secrets.env next to this file (or from real environment
+# variables, which take precedence). This file holds no secrets.
+
+web01:
+  host: 192.0.2.10
+  user: root
+  password_env: WEB01_PASSWORD
+
+db01:
+  host: 192.0.2.11
+  user: deploy
+  key_env: DB01_KEY # value is a path, e.g. ~/.ssh/id_db01
+
+db02:
+  user: deploy
+  port: 2222
+  key_env: DB02_KEY # host defaults to the alias when omitted
